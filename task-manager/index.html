@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>タスク管理</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f9fafb; --surface: #ffffff; --border: #e5e7eb;
+      --text: #111827; --text-muted: #6b7280;
+      --primary: #4f46e5; --primary-hover: #4338ca;
+      --danger: #ef4444; --radius: 8px;
+      --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* Header */
+    .app-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 1.5rem; height: 56px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; box-shadow: var(--shadow); }
+    .app-header h1 { font-size: 1.1rem; font-weight: 600; }
+    .header-actions { display: flex; gap: .5rem; }
+    main { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem 1rem; border-radius: var(--radius); border: 1px solid transparent; font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .15s; }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-hover); }
+    .btn.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover { background: var(--bg); }
+    .btn-icon { background: none; border: none; cursor: pointer; padding: .35rem; border-radius: 6px; color: var(--text-muted); display: flex; align-items: center; transition: background .15s, color .15s; font-size: 1rem; line-height: 1; }
+    .btn-icon:hover { background: var(--bg); color: var(--text); }
+    .btn-icon.danger:hover { background: #fee2e2; color: var(--danger); }
+
+    /* Filter */
+    #filter-bar { margin-bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+    .filter-group { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .filter-pill { padding: .3rem .75rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: .8rem; cursor: pointer; color: var(--text); }
+    .filter-pill:hover { background: var(--bg); }
+    .filter-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .filter-pill.tag-pill.active { background: #7c3aed; border-color: #7c3aed; }
+
+    /* Task list */
+    #task-list { display: flex; flex-direction: column; gap: .5rem; }
+    .task-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem; display: flex; align-items: flex-start; gap: .75rem; box-shadow: var(--shadow); }
+    .task-item.completed { opacity: .55; }
+    .task-item.completed .task-title { text-decoration: line-through; color: var(--text-muted); }
+    .task-status { flex-shrink: 0; padding-top: .2rem; }
+    .task-info { flex: 1; min-width: 0; }
+    .task-actions { flex-shrink: 0; display: flex; gap: .25rem; opacity: 0; transition: opacity .15s; }
+    .task-item:hover .task-actions { opacity: 1; }
+    .task-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .2rem; }
+    .task-title { font-size: .95rem; font-weight: 500; }
+    .task-desc { font-size: .8rem; color: var(--text-muted); margin-top: .25rem; }
+    .task-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+    .tag { font-size: .75rem; color: #7c3aed; background: #ede9fe; padding: .1rem .45rem; border-radius: 999px; }
+    .cat-badge { font-size: .72rem; font-weight: 500; padding: .15rem .5rem; border-radius: 999px; }
+
+    /* Status */
+    .status-input input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary); }
+    .status-percentage { display: flex; align-items: center; gap: .5rem; }
+    .status-percentage input[type="range"] { width: 80px; accent-color: var(--primary); }
+    .status-percentage span { font-size: .8rem; color: var(--text-muted); min-width: 2.5rem; }
+    .time-input { width: 5rem; padding: .25rem .5rem; border: 1px solid var(--border); border-radius: 6px; font-size: .85rem; font-family: monospace; }
+    .progress-bar-wrap { display: flex; align-items: center; gap: .5rem; }
+    .progress-bar { width: 64px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); border-radius: 3px; }
+
+    /* Counter */
+    .task-counter { font-size: .8rem; color: var(--text-muted); margin-bottom: .75rem; }
+    .empty-state { text-align: center; color: var(--text-muted); padding: 3rem 1rem; font-size: .9rem; }
+
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 100; }
+    .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); background: var(--surface); border-radius: 12px; width: min(480px,95vw); box-shadow: 0 20px 60px rgba(0,0,0,.2); z-index: 101; overflow: hidden; }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 1.25rem .9rem; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 1rem; font-weight: 600; }
+    .modal-body { padding: 1.1rem 1.25rem; display: flex; flex-direction: column; gap: .85rem; max-height: 70vh; overflow-y: auto; }
+    .modal-footer { padding: .9rem 1.25rem 1.1rem; display: flex; justify-content: flex-end; gap: .5rem; border-top: 1px solid var(--border); }
+    .field { display: flex; flex-direction: column; gap: .35rem; font-size: .875rem; font-weight: 500; }
+    .field-row { display: flex; gap: .75rem; }
+    .field-row .field { flex: 1; }
+    .field input, .field textarea, .field select { padding: .5rem .7rem; border: 1px solid var(--border); border-radius: 6px; font-size: .9rem; font-family: inherit; background: var(--bg); color: var(--text); }
+    .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+    .hint { color: var(--text-muted); font-weight: 400; font-size: .8rem; }
+    .required { color: var(--danger); }
+
+    /* Category manager */
+    .cat-row { display: flex; align-items: center; gap: .6rem; padding: .5rem .25rem; border-bottom: 1px solid var(--border); }
+    .cat-row:last-child { border-bottom: none; }
+    .cat-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .cat-row-name { flex: 1; font-size: .875rem; }
+    .cat-add-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .75rem; }
+    .cat-add-form input { flex: 1; min-width: 120px; padding: .45rem .7rem; border: 1px solid var(--border); border-radius: 6px; font-size: .875rem; background: var(--bg); }
+    .cat-add-form input:focus { outline: none; border-color: var(--primary); }
+    .color-picker { display: flex; gap: .35rem; flex-wrap: wrap; }
+    .color-swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+    .color-swatch:hover { transform: scale(1.2); }
+    .color-swatch.selected { border-color: #111; }
+
+    @media (max-width: 520px) { .field-row { flex-direction: column; } }
+  </style>
+</head>
+<body>
+
+<header class="app-header">
+  <h1>📋 タスク管理</h1>
+  <div class="header-actions">
+    <button class="btn secondary" id="manage-cat-btn">🏷 カテゴリ</button>
+    <button class="btn primary" id="add-task-btn">＋ 追加</button>
+  </div>
+</header>
+
+<main>
+  <div id="filter-bar"></div>
+  <p class="task-counter" id="task-count"></p>
+  <div id="task-list"></div>
+</main>
+
+<script>
+// ---- Utils ----
+function generateId() {
+  return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+function formatTime(min) {
+  const h = Math.floor((min||0)/60), m = (min||0)%60;
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+}
+function parseTime(str) {
+  const p = (str||'').split(':').map(Number);
+  return (p[0]||0)*60+(p[1]||0);
+}
+function nowISO() { return new Date().toISOString(); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ---- Store ----
+const STORAGE_KEY = 'task-manager-v1';
+const COLORS = ['#6366f1','#ec4899','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ef4444','#14b8a6'];
+
+let state = (function(){
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {tasks:[],categories:[],tags:[]}; }
+  catch { return {tasks:[],categories:[],tags:[]}; }
+})();
+
+const listeners = new Set();
+function notify() { listeners.forEach(fn => fn()); }
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function setState(fn) { state = {...state, ...fn(state)}; save(); notify(); }
+
+const store = {
+  getState: () => state,
+  subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  addTask: t => setState(s => ({tasks:[...s.tasks,t]})),
+  updateTask: (id,p) => setState(s => ({tasks:s.tasks.map(t=>t.id===id?{...t,...p}:t)})),
+  deleteTask: id => setState(s => ({tasks:s.tasks.filter(t=>t.id!==id)})),
+  addCategory: c => setState(s => ({categories:[...s.categories,c]})),
+  deleteCategory: id => setState(s => ({categories:s.categories.filter(c=>c.id!==id),tasks:s.tasks.map(t=>t.categoryId===id?{...t,categoryId:null}:t)})),
+  syncTags: () => setState(s => ({tags:[...new Set(s.tasks.flatMap(t=>t.tags))]})),
+};
+
+// ---- Status Input ----
+function makeStatusInput(task, onChange) {
+  const wrap = document.createElement('div');
+  wrap.className = 'status-input';
+  if (task.statusType === 'checkbox') {
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!task.checked;
+    cb.addEventListener('change', () => onChange({checked: cb.checked, updatedAt: nowISO()}));
+    wrap.appendChild(cb);
+  } else if (task.statusType === 'percentage') {
+    const d = document.createElement('div'); d.className = 'status-percentage';
+    const r = document.createElement('input'); r.type='range'; r.min='0'; r.max='100'; r.value=task.percentage??0;
+    const lbl = document.createElement('span'); lbl.textContent = r.value+'%';
+    r.addEventListener('input', () => { lbl.textContent=r.value+'%'; onChange({percentage:+r.value, updatedAt:nowISO()}); });
+    d.appendChild(r); d.appendChild(lbl); wrap.appendChild(d);
+  } else if (task.statusType === 'time') {
+    const inp = document.createElement('input');
+    inp.type='text'; inp.className='time-input'; inp.placeholder='hh:mm'; inp.value=formatTime(task.timeMinutes);
+    inp.addEventListener('change', () => onChange({timeMinutes:parseTime(inp.value), updatedAt:nowISO()}));
+    wrap.appendChild(inp);
+  }
+  return wrap;
+}
+
+// ---- Task Form ----
+function openTaskForm(existing) {
+  const {categories} = store.getState();
+  const isEdit = !!existing;
+  const task = existing || {title:'',description:'',categoryId:null,tags:[],statusType:'checkbox'};
+
+  const bd = document.createElement('div'); bd.className='modal-backdrop';
+  const modal = document.createElement('div'); modal.className='modal';
+  bd.addEventListener('click', close);
+  document.body.appendChild(bd); document.body.appendChild(modal);
+
+  function close() { bd.remove(); modal.remove(); }
+
+  modal.innerHTML = `
+    <div class="modal-header">
+      <h2>${isEdit?'タスクを編集':'新しいタスク'}</h2>
+      <button class="btn-icon close-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="field"><span>タイトル <span class="required">*</span></span>
+        <input id="fm-title" type="text" value="${esc(task.title)}" placeholder="タスク名を入力" /></label>
+      <label class="field"><span>説明</span>
+        <textarea id="fm-desc" rows="2" placeholder="任意">${esc(task.description||'')}</textarea></label>
+      <div class="field-row">
+        <label class="field"><span>カテゴリ</span>
+          <select id="fm-cat">
+            <option value="">なし</option>
+            ${categories.map(c=>`<option value="${c.id}"${task.categoryId===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}
+          </select></label>
+        <label class="field"><span>ステータス種別</span>
+          <select id="fm-stype">
+            <option value="checkbox"${task.statusType==='checkbox'?' selected':''}>完了/未完了</option>
+            <option value="percentage"${task.statusType==='percentage'?' selected':''}>数値 (%)</option>
+            <option value="time"${task.statusType==='time'?' selected':''}>時間</option>
+          </select></label>
+      </div>
+      <label class="field"><span>タグ <span class="hint">（カンマ区切り）</span></span>
+        <input id="fm-tags" type="text" value="${esc(task.tags.join(', '))}" placeholder="例: 仕事, 重要" /></label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" id="fm-cancel">キャンセル</button>
+      <button class="btn primary" id="fm-submit">${isEdit?'保存':'追加'}</button>
+    </div>`;
+
+  modal.querySelector('.close-btn').addEventListener('click', close);
+  modal.querySelector('#fm-cancel').addEventListener('click', close);
+  modal.querySelector('#fm-submit').addEventListener('click', () => {
+    const title = modal.querySelector('#fm-title').value.trim();
+    if (!title) { modal.querySelector('#fm-title').focus(); return; }
+    const tags = modal.querySelector('#fm-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
+    const data = {
+      title, description: modal.querySelector('#fm-desc').value.trim(),
+      categoryId: modal.querySelector('#fm-cat').value || null,
+      statusType: modal.querySelector('#fm-stype').value,
+      tags, updatedAt: nowISO(),
+    };
+    if (isEdit) store.updateTask(existing.id, data);
+    else store.addTask({...data, id:generateId(), checked:false, percentage:0, timeMinutes:0, createdAt:nowISO()});
+    store.syncTags(); close();
+  });
+  modal.querySelector('#fm-title').focus();
+}
+
+// ---- Category Manager ----
+function openCategoryManager() {
+  const bd = document.createElement('div'); bd.className='modal-backdrop';
+  const modal = document.createElement('div'); modal.className='modal';
+  bd.addEventListener('click', close);
+  document.body.appendChild(bd); document.body.appendChild(modal);
+  function close() { bd.remove(); modal.remove(); }
+
+  let selColor = COLORS[0];
+
+  function renderPanel() {
+    const {categories} = store.getState();
+    modal.innerHTML = `
+      <div class="modal-header"><h2>カテゴリ管理</h2><button class="btn-icon close-btn">✕</button></div>
+      <div class="modal-body">
+        <div id="cat-list">${
+          categories.length===0
+            ? '<p style="color:var(--text-muted);font-size:.875rem">カテゴリがありません。</p>'
+            : categories.map(c=>`
+              <div class="cat-row">
+                <span class="cat-dot" style="background:${c.color}"></span>
+                <span class="cat-row-name">${esc(c.name)}</span>
+                <button class="btn-icon danger" data-del="${c.id}" title="削除">🗑</button>
+              </div>`).join('')
+        }</div>
+        <div class="cat-add-form">
+          <input id="cat-name" type="text" placeholder="新しいカテゴリ名" maxlength="20" />
+          <div class="color-picker" id="color-picker"></div>
+          <button class="btn primary" id="cat-add">追加</button>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn secondary close-btn">閉じる</button></div>`;
+
+    modal.querySelectorAll('.close-btn').forEach(b=>b.addEventListener('click', close));
+    modal.querySelectorAll('[data-del]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const cat = categories.find(c=>c.id===btn.dataset.del);
+        if (cat && confirm(`「${cat.name}」を削除しますか？`)) { store.deleteCategory(cat.id); renderPanel(); }
+      });
+    });
+
+    const cp = modal.querySelector('#color-picker');
+    COLORS.forEach(color=>{
+      const sw = document.createElement('button');
+      sw.className='color-swatch'+(color===selColor?' selected':'');
+      sw.style.background=color;
+      sw.addEventListener('click',()=>{ selColor=color; cp.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('selected')); sw.classList.add('selected'); });
+      cp.appendChild(sw);
+    });
+
+    modal.querySelector('#cat-add').addEventListener('click', ()=>{
+      const name = modal.querySelector('#cat-name').value.trim();
+      if (!name) return;
+      store.addCategory({id:generateId(), name, color:selColor, createdAt:nowISO()});
+      renderPanel();
+    });
+    modal.querySelector('#cat-name').addEventListener('keydown', e=>{ if(e.key==='Enter') modal.querySelector('#cat-add').click(); });
+    modal.querySelector('#cat-name').focus();
+  }
+  renderPanel();
+}
+
+// ---- Filter Bar ----
+function renderFilterBar(filter, onFilterChange) {
+  const el = document.getElementById('filter-bar');
+  const {categories, tags} = store.getState();
+  el.innerHTML = '';
+
+  const catWrap = document.createElement('div'); catWrap.className='filter-group';
+  [['', 'すべて'], ...categories.map(c=>[c.id,c.name,c.color])].forEach(([id,name,color])=>{
+    const btn = document.createElement('button');
+    btn.className='filter-pill'+(filter.categoryId===id?' active':'');
+    btn.textContent = name;
+    if (color && filter.categoryId !== id) btn.style.setProperty('--cat-color', color);
+    btn.addEventListener('click',()=>onFilterChange({...filter, categoryId:id||null}));
+    catWrap.appendChild(btn);
+  });
+  el.appendChild(catWrap);
+
+  if (tags.length > 0) {
+    const tagWrap = document.createElement('div'); tagWrap.className='filter-group';
+    [['','タグ: すべて'], ...tags.map(t=>[t,'#'+t])].forEach(([tag,label])=>{
+      const btn = document.createElement('button');
+      btn.className='filter-pill tag-pill'+(filter.tag===tag?' active':'');
+      btn.textContent = label;
+      btn.addEventListener('click',()=>onFilterChange({...filter, tag:tag||null}));
+      tagWrap.appendChild(btn);
+    });
+    el.appendChild(tagWrap);
+  }
+}
+
+// ---- Task List ----
+function renderTaskList(filter) {
+  const el = document.getElementById('task-list');
+  const {tasks, categories} = store.getState();
+  el.innerHTML = '';
+
+  const visible = tasks.filter(t => {
+    if (filter.categoryId && t.categoryId !== filter.categoryId) return false;
+    if (filter.tag && !t.tags.includes(filter.tag)) return false;
+    return true;
+  });
+
+  if (visible.length === 0) {
+    el.innerHTML = '<p class="empty-state">タスクがありません。「＋ 追加」から作成しましょう。</p>';
+    return;
+  }
+
+  visible.forEach(task => {
+    const cat = categories.find(c=>c.id===task.categoryId);
+    const item = document.createElement('div');
+    item.className = 'task-item'+(task.statusType==='checkbox'&&task.checked?' completed':'');
+
+    // Status
+    const statusWrap = document.createElement('div'); statusWrap.className='task-status';
+    statusWrap.appendChild(makeStatusInput(task, patch => store.updateTask(task.id, patch)));
+
+    // Info
+    const info = document.createElement('div'); info.className='task-info';
+    const titleRow = document.createElement('div'); titleRow.className='task-title-row';
+    const titleEl = document.createElement('span'); titleEl.className='task-title'; titleEl.textContent=task.title;
+    titleRow.appendChild(titleEl);
+    if (cat) {
+      const badge = document.createElement('span');
+      badge.className='cat-badge';
+      badge.style.cssText=`background:${cat.color}22;color:${cat.color};border:1px solid ${cat.color}44`;
+      badge.textContent=cat.name;
+      titleRow.appendChild(badge);
+    }
+    info.appendChild(titleRow);
+    if (task.tags.length>0) {
+      const tagsEl = document.createElement('div'); tagsEl.className='task-tags';
+      task.tags.forEach(t=>{ const s=document.createElement('span'); s.className='tag'; s.textContent='#'+t; tagsEl.appendChild(s); });
+      info.appendChild(tagsEl);
+    }
+    if (task.description) {
+      const d=document.createElement('p'); d.className='task-desc'; d.textContent=task.description; info.appendChild(d);
+    }
+
+    // Actions
+    const actions = document.createElement('div'); actions.className='task-actions';
+    const editBtn = document.createElement('button'); editBtn.className='btn-icon'; editBtn.title='編集'; editBtn.textContent='✏️';
+    editBtn.addEventListener('click',()=>openTaskForm(task));
+    const delBtn = document.createElement('button'); delBtn.className='btn-icon danger'; delBtn.title='削除'; delBtn.textContent='🗑';
+    delBtn.addEventListener('click',()=>{ if(confirm(`「${task.title}」を削除しますか？`)){ store.deleteTask(task.id); store.syncTags(); } });
+    actions.appendChild(editBtn); actions.appendChild(delBtn);
+
+    item.appendChild(statusWrap); item.appendChild(info); item.appendChild(actions);
+    el.appendChild(item);
+  });
+}
+
+// ---- App ----
+let filter = {categoryId: null, tag: null};
+
+function render() {
+  renderFilterBar(filter, newFilter => { filter=newFilter; render(); });
+  renderTaskList(filter);
+  const {tasks} = store.getState();
+  const done = tasks.filter(t=>t.statusType==='checkbox'&&t.checked).length;
+  document.getElementById('task-count').textContent = tasks.length ? `${tasks.length} タスク（チェック完了: ${done}）` : '';
+}
+
+store.subscribe(render);
+document.getElementById('add-task-btn').addEventListener('click', ()=>openTaskForm());
+document.getElementById('manage-cat-btn').addEventListener('click', openCategoryManager);
+render();
+</script>
+</body>
+</html>

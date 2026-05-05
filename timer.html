@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>タイマー</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .container {
+      text-align: center;
+      padding: 40px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.2em;
+      color: #a0a8d0;
+      margin-bottom: 40px;
+    }
+
+    .display {
+      font-size: 6rem;
+      font-weight: 200;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      color: #e0e6ff;
+      margin-bottom: 40px;
+      transition: color 0.3s;
+    }
+
+    .display.warning { color: #ff9966; }
+    .display.danger  { color: #ff4466; }
+
+    .input-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 36px;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .input-group label {
+      font-size: 0.7rem;
+      color: #888;
+      letter-spacing: 0.15em;
+    }
+
+    .input-group input {
+      width: 70px;
+      padding: 8px;
+      font-size: 1.6rem;
+      text-align: center;
+      background: #16213e;
+      border: 1px solid #334;
+      border-radius: 8px;
+      color: #e0e6ff;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .input-group input:focus { border-color: #6677cc; }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    button {
+      padding: 12px 28px;
+      border: none;
+      border-radius: 50px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    button:active { transform: scale(0.96); }
+
+    #btn-start {
+      background: #4466ee;
+      color: #fff;
+      min-width: 110px;
+    }
+
+    #btn-start:hover { background: #5577ff; }
+
+    #btn-reset {
+      background: #223;
+      color: #aaa;
+      border: 1px solid #334;
+    }
+
+    #btn-reset:hover { color: #eee; }
+
+    .progress-ring {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 0 auto 32px;
+    }
+
+    .progress-ring svg {
+      position: absolute;
+      top: 0; left: 0;
+      transform: rotate(-90deg);
+    }
+
+    .progress-ring .display {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      margin: 0;
+      font-size: 3.8rem;
+    }
+
+    circle.bg { fill: none; stroke: #16213e; stroke-width: 8; }
+    circle.fg { fill: none; stroke: #4466ee; stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear, stroke 0.3s; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>TIMER</h1>
+
+  <div class="input-row">
+    <div class="input-group">
+      <label>時間</label>
+      <input type="number" id="inp-h" min="0" max="99" value="0" placeholder="00">
+    </div>
+    <div class="input-group">
+      <label>分</label>
+      <input type="number" id="inp-m" min="0" max="59" value="5" placeholder="00">
+    </div>
+    <div class="input-group">
+      <label>秒</label>
+      <input type="number" id="inp-s" min="0" max="59" value="0" placeholder="00">
+    </div>
+  </div>
+
+  <div class="progress-ring">
+    <svg width="260" height="260" viewBox="0 0 260 260">
+      <circle class="bg" cx="130" cy="130" r="118"/>
+      <circle class="fg" id="ring" cx="130" cy="130" r="118"/>
+    </svg>
+    <div class="display" id="display">05:00</div>
+  </div>
+
+  <div class="buttons">
+    <button id="btn-reset">リセット</button>
+    <button id="btn-start">開始</button>
+  </div>
+</div>
+
+<script>
+  const display  = document.getElementById('display');
+  const ring     = document.getElementById('ring');
+  const btnStart = document.getElementById('btn-start');
+  const btnReset = document.getElementById('btn-reset');
+  const inpH     = document.getElementById('inp-h');
+  const inpM     = document.getElementById('inp-m');
+  const inpS     = document.getElementById('inp-s');
+
+  const R = 118;
+  const CIRCUMFERENCE = 2 * Math.PI * R;
+  ring.style.strokeDasharray = CIRCUMFERENCE;
+
+  let total    = 0;
+  let remaining = 0;
+  let interval  = null;
+  let running   = false;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function formatTime(secs) {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  function updateRing(secs) {
+    const frac = total > 0 ? secs / total : 1;
+    ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - frac);
+
+    display.classList.remove('warning', 'danger');
+    ring.style.stroke = '#4466ee';
+    if (frac <= 0.1) {
+      display.classList.add('danger');
+      ring.style.stroke = '#ff4466';
+    } else if (frac <= 0.3) {
+      display.classList.add('warning');
+      ring.style.stroke = '#ff9966';
+    }
+  }
+
+  function render() {
+    display.textContent = formatTime(remaining);
+    updateRing(remaining);
+  }
+
+  function getInput() {
+    const h = parseInt(inpH.value) || 0;
+    const m = parseInt(inpM.value) || 0;
+    const s = parseInt(inpS.value) || 0;
+    return h * 3600 + m * 60 + s;
+  }
+
+  function setInputsDisabled(disabled) {
+    [inpH, inpM, inpS].forEach(el => el.disabled = disabled);
+  }
+
+  function start() {
+    if (!running) {
+      if (remaining === 0) {
+        total = getInput();
+        remaining = total;
+        if (remaining === 0) return;
+      }
+      running = true;
+      btnStart.textContent = '一時停止';
+      setInputsDisabled(true);
+      interval = setInterval(() => {
+        remaining--;
+        render();
+        if (remaining <= 0) {
+          clearInterval(interval);
+          running = false;
+          btnStart.textContent = '開始';
+          setInputsDisabled(false);
+          notify();
+        }
+      }, 1000);
+    } else {
+      clearInterval(interval);
+      running = false;
+      btnStart.textContent = '再開';
+    }
+  }
+
+  function reset() {
+    clearInterval(interval);
+    running = false;
+    remaining = 0;
+    total = 0;
+    btnStart.textContent = '開始';
+    setInputsDisabled(false);
+    ring.style.strokeDashoffset = 0;
+    ring.style.stroke = '#4466ee';
+    display.classList.remove('warning', 'danger');
+    display.textContent = formatTime(getInput());
+  }
+
+  function notify() {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('タイマー終了！', { body: '設定した時間が経過しました。' });
+    }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.15, 0.3].forEach(t => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.4, ctx.currentTime + t);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
+      osc.start(ctx.currentTime + t);
+      osc.stop(ctx.currentTime + t + 0.3);
+    });
+  }
+
+  [inpH, inpM, inpS].forEach(el => {
+    el.addEventListener('input', () => {
+      if (!running && remaining === 0) {
+        display.textContent = formatTime(getInput());
+        ring.style.strokeDashoffset = 0;
+      }
+    });
+  });
+
+  btnStart.addEventListener('click', start);
+  btnReset.addEventListener('click', reset);
+
+  if ('Notification' in window) Notification.requestPermission();
+
+  render();
+</script>
+</body>
+</html>
